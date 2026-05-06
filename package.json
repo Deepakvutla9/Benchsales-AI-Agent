@@ -1,0 +1,29 @@
+{
+  "name": "benchsales-ai-agent",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Deepakvutla9/Benchsales-AI-Agent.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Deepakvutla9/Benchsales-AI-Agent/issues"
+  },
+  "homepage": "https://github.com/Deepakvutla9/Benchsales-AI-Agent#readme",
+  "devDependencies": {
+    "@electron/rebuild": "^4.0.4",
+    "electron": "^42.0.0"
+  },
+  "dependencies": {
+    "sql.js": "^1.14.1"
+  }
+}

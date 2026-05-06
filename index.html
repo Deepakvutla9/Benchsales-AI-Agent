@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Benchsales AI Agent</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #111;
+      color: #ddd;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Toolbar ── */
+    #toolbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 40px;
+      background: #1c1c1c;
+      border-bottom: 1px solid #2a2a2a;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 10px;
+      z-index: 100;
+    }
+    #toolbar .title { font-size: 13px; font-weight: 700; color: #4fc3f7; letter-spacing: .4px; }
+    .badge {
+      font-size: 10px; font-weight: 600;
+      padding: 2px 9px; border-radius: 10px;
+      background: #1e3a2f; color: #4caf50; border: 1px solid #2e5c3e;
+    }
+    .badge.idle { background: #222; color: #555; border-color: #2a2a2a; }
+
+    /* ── Side panel (right strip, below toolbar) ── */
+    #side-panel {
+      position: fixed;
+      top: 40px; right: 0; bottom: 0;
+      width: 280px;
+      background: #161616;
+      border-left: 1px solid #252525;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      z-index: 90;
+    }
+
+    .section {
+      padding: 13px 15px;
+      border-bottom: 1px solid #1f1f1f;
+      flex-shrink: 0;
+    }
+    .section h3 {
+      font-size: 9px; text-transform: uppercase;
+      letter-spacing: 1.2px; color: #444;
+      margin-bottom: 10px;
+    }
+
+    /* Stats */
+    .stat { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+    .stat-label { font-size: 11px; color: #777; }
+    .stat-val { font-size: 13px; font-weight: 700; }
+    .blue { color: #4fc3f7; } .green { color: #4caf50; } .amber { color: #ffb74d; }
+
+    /* Accounts */
+    .account-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 0;
+    }
+    .ac-dot { width: 7px; height: 7px; border-radius: 50%; background: #333; flex-shrink: 0; }
+    .ac-dot.on { background: #4caf50; }
+    .ac-name { font-size: 11px; color: #888; flex: 1; }
+    .ac-btn {
+      font-size: 10px; font-weight: 600;
+      padding: 3px 10px; border-radius: 4px; cursor: pointer;
+      background: #1a2e1a; color: #81c784; border: 1px solid #2a4a2a;
+      transition: opacity .15s;
+    }
+    .ac-btn:hover { opacity: .8; }
+    .ac-btn.ok { background: #1a3a1a; color: #4caf50; border-color: #2e6a2e; cursor: default; }
+
+    /* Controls */
+    .ctrl {
+      width: 100%; padding: 8px; margin-bottom: 6px;
+      border-radius: 5px; border: none; cursor: pointer;
+      font-size: 12px; font-weight: 600; transition: opacity .15s;
+    }
+    .ctrl:hover { opacity: .85; }
+    .ctrl.start   { background: #1b4d2b; color: #4caf50; border: 1px solid #2a6a3a; }
+    .ctrl.stop    { background: #3a1515; color: #ef5350; border: 1px solid #5c2222; }
+    .ctrl.devtool { background: #1a1a30; color: #9575cd; border: 1px solid #2a2a50; font-size: 11px; }
+
+    /* Approvals */
+    .approval {
+      background: #1a1a1a; border: 1px solid #252525;
+      border-radius: 6px; padding: 9px; margin-bottom: 7px;
+      font-size: 11px;
+    }
+    .approval .rec  { color: #4fc3f7; font-weight: 600; margin-bottom: 3px; }
+    .approval .subj { color: #999; margin-bottom: 7px; line-height: 1.4; }
+    .btn-row { display: flex; gap: 5px; }
+    .btn-row button {
+      flex: 1; padding: 4px 0; border: none; border-radius: 4px;
+      font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .btn-send   { background: #1b4d2b; color: #4caf50; border: 1px solid #2a6a3a !important; }
+    .btn-edit   { background: #1a2e4a; color: #4fc3f7; border: 1px solid #1a4a6a !important; }
+    .btn-reject { background: #3a1515; color: #ef5350; border: 1px solid #5c2222 !important; }
+
+    /* Profile fields */
+    .field-row {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 7px;
+    }
+    .field-row label {
+      font-size: 10px; color: #666; width: 80px; flex-shrink: 0;
+    }
+    .field-row input, .field-row select, .field-row textarea {
+      flex: 1; background: #1a1a1a; border: 1px solid #2a2a2a;
+      border-radius: 4px; color: #ddd; font-size: 11px;
+      padding: 5px 7px; font-family: inherit;
+      transition: border-color .15s;
+    }
+    .field-row input:focus, .field-row select:focus, .field-row textarea:focus {
+      outline: none; border-color: #4fc3f7;
+    }
+    .field-row textarea { resize: vertical; min-height: 60px; }
+    .field-row select option { background: #1a1a1a; }
+
+    /* Log */
+    #log {
+      flex: 1; overflow-y: auto;
+      padding: 8px 14px;
+      font-family: Consolas, monospace; font-size: 10px;
+      color: #444;
+    }
+    .le { padding: 1px 0; line-height: 1.6; }
+    .le.info  { color: #555; }
+    .le.good  { color: #4caf50; }
+    .le.warn  { color: #ffb74d; }
+    .le.error { color: #ef5350; }
+
+    /* ── Quadrant label bars (absolutely positioned by JS) ── */
+    .qlabel {
+      position: fixed;
+      display: flex; align-items: center; gap: 7px;
+      background: #1c1c1c;
+      border-bottom: 1px solid #2a2a2a;
+      border-right: 1px solid #2a2a2a;
+      padding: 0 10px;
+      font-size: 11px; font-weight: 600; color: #999;
+      cursor: pointer; user-select: none;
+      z-index: 80;
+      transition: color .15s;
+    }
+    .qlabel:hover { color: #4fc3f7; background: #202020; }
+    .qlabel .qdot { width: 6px; height: 6px; border-radius: 50%; background: #333; }
+    .qlabel .qdot.on { background: #4caf50; }
+    .qlabel .zoom { font-size: 13px; opacity: .4; }
+    .qlabel:hover .zoom { opacity: 1; }
+    .nav-btn {
+      font-size: 13px; opacity: .4; cursor: pointer; padding: 0 3px;
+      transition: opacity .15s;
+    }
+    .nav-btn:hover { opacity: 1; color: #4fc3f7; }
+
+    /* vertical divider between left/right column */
+    #vdivider {
+      position: fixed;
+      background: #252525;
+      z-index: 79;
+    }
+    /* horizontal divider between top/bottom row */
+    #hdivider {
+      position: fixed;
+      background: #252525;
+      z-index: 79;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toolbar -->
+  <div id="toolbar">
+    <span class="title">Benchsales AI Agent</span>
+    <span class="badge idle" id="status-badge">Idle</span>
+  </div>
+
+  <!-- Quadrant label bars (positions set by JS on layout-changed) -->
+  <div class="qlabel" id="lbl-dice">
+    <span class="qdot" id="qdot-dice"></span>
+    <span onclick="zoom('dice')" style="flex:1;cursor:pointer;">Dice</span>
+    <span class="nav-btn" onclick="goHome('dice')"    title="Home">⌂</span>
+    <span class="nav-btn" onclick="goBack('dice')"    title="Back">←</span>
+    <span class="nav-btn" onclick="reload('dice')"    title="Reload">↺</span>
+    <span class="zoom"    onclick="zoom('dice')">⤢</span>
+  </div>
+  <div class="qlabel" id="lbl-indeed">
+    <span class="qdot" id="qdot-indeed"></span>
+    <span onclick="zoom('indeed')" style="flex:1;cursor:pointer;">Indeed</span>
+    <span class="nav-btn" onclick="goHome('indeed')"  title="Home">⌂</span>
+    <span class="nav-btn" onclick="goBack('indeed')"  title="Back">←</span>
+    <span class="nav-btn" onclick="reload('indeed')"  title="Reload">↺</span>
+    <span class="zoom"    onclick="zoom('indeed')">⤢</span>
+  </div>
+  <div class="qlabel" id="lbl-gmail">
+    <span class="qdot" id="qdot-gmail"></span>
+    <span onclick="zoom('gmail')" style="flex:1;cursor:pointer;">Gmail</span>
+    <span class="nav-btn" onclick="goHome('gmail')"   title="Home">⌂</span>
+    <span class="nav-btn" onclick="goBack('gmail')"   title="Back">←</span>
+    <span class="nav-btn" onclick="reload('gmail')"   title="Reload">↺</span>
+    <span class="zoom"    onclick="zoom('gmail')">⤢</span>
+  </div>
+  <div class="qlabel" id="lbl-chatgpt">
+    <span class="qdot" id="qdot-chatgpt"></span>
+    <span onclick="zoom('chatgpt')" style="flex:1;cursor:pointer;">ChatGPT</span>
+    <span class="nav-btn" onclick="goHome('chatgpt')" title="Home">⌂</span>
+    <span class="nav-btn" onclick="goBack('chatgpt')" title="Back">←</span>
+    <span class="nav-btn" onclick="reload('chatgpt')" title="Reload">↺</span>
+    <span class="zoom"    onclick="zoom('chatgpt')">⤢</span>
+  </div>
+
+  <!-- Grid dividers -->
+  <div id="vdivider"></div>
+  <div id="hdivider"></div>
+
+  <!-- Side panel -->
+  <div id="side-panel">
+
+    <div class="section">
+      <h3>Stats</h3>
+      <div class="stat"><span class="stat-label">Jobs Scanned</span>  <span class="stat-val blue"  id="s-scanned">0</span></div>
+      <div class="stat"><span class="stat-label">Applied</span>        <span class="stat-val green" id="s-applied">0</span></div>
+      <div class="stat"><span class="stat-label">Skipped</span>        <span class="stat-val"       id="s-skipped">0</span></div>
+      <div class="stat"><span class="stat-label">Pending Approvals</span><span class="stat-val amber" id="s-pending">0</span></div>
+    </div>
+
+    <div class="section">
+      <h3>Accounts</h3>
+      <p style="font-size:9px;color:#444;margin-bottom:10px;line-height:1.5;">
+        Gmail &amp; ChatGPT: use <b style="color:#666">Import from Chrome</b> — Google blocks sign-in in embedded apps.
+      </p>
+      <div class="account-row">
+        <span class="ac-dot" id="ac-gmail"></span>
+        <span class="ac-name">Gmail</span>
+        <button class="ac-btn import" id="abtn-gmail" onclick="importCookies('gmail')" title="Copy your Chrome session into the app">⬇ Import Chrome</button>
+      </div>
+      <div class="account-row">
+        <span class="ac-dot on" id="ac-chatgpt"></span>
+        <span class="ac-name">ChatGPT</span>
+        <span style="font-size:10px;color:#4caf50;">Free (no login)</span>
+      </div>
+      <div class="account-row">
+        <span class="ac-dot" id="ac-dice"></span>
+        <span class="ac-name">Dice</span>
+        <button class="ac-btn" id="abtn-dice" onclick="login('dice')">Sign In</button>
+      </div>
+      <div class="account-row">
+        <span class="ac-dot" id="ac-indeed"></span>
+        <span class="ac-name">Indeed</span>
+        <button class="ac-btn" id="abtn-indeed" onclick="login('indeed')">Sign In</button>
+      </div>
+    </div>
+
+    <!-- My Profile -->
+    <div class="section" id="profile-section">
+      <h3>My Profile <span id="profile-saved" style="color:#4caf50;font-size:9px;display:none;">✓ Saved</span></h3>
+
+      <div class="field-row">
+        <label>Full Name</label>
+        <input type="text" id="p-name" placeholder="John Doe" />
+      </div>
+      <div class="field-row">
+        <label>Phone</label>
+        <input type="text" id="p-phone" placeholder="+1 (555) 000-0000" />
+      </div>
+      <div class="field-row">
+        <label>Email</label>
+        <input type="text" id="p-email" placeholder="you@email.com" />
+      </div>
+      <div class="field-row">
+        <label>Location</label>
+        <input type="text" id="p-location" placeholder="City, State or Remote" />
+      </div>
+      <div class="field-row">
+        <label>Years of Exp.</label>
+        <input type="text" id="p-years" placeholder="e.g. 5" style="width:60px;" />
+      </div>
+      <div class="field-row">
+        <label>Min. Salary ($)</label>
+        <input type="text" id="p-salary" placeholder="e.g. 120000" />
+      </div>
+      <div class="field-row">
+        <label>Work Auth</label>
+        <select id="p-auth">
+          <option value="USC">US Citizen</option>
+          <option value="GC">Green Card</option>
+          <option value="H1B">H1-B</option>
+          <option value="OPT">OPT/EAD</option>
+          <option value="TN">TN Visa</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <label>Tech Stack</label>
+        <input type="text" id="p-stack" placeholder="React, Node, AWS, Python..." />
+      </div>
+      <div class="field-row" style="flex-direction:column;gap:4px;">
+        <label style="margin-bottom:2px;">Resume Text <span style="color:#444;font-weight:400;">(paste plain text)</span></label>
+        <textarea id="p-resume" rows="6" placeholder="Paste your resume here — fields above will auto-fill..." onpaste="scheduleExtract()"></textarea>
+        <button class="ctrl devtool" style="margin-top:4px;" onclick="parseWithChatGPT()">🤖 Parse with ChatGPT</button>
+      </div>
+      <div class="field-row" style="flex-direction:column;gap:4px;">
+        <label style="margin-bottom:2px;">Hard Lines <span style="color:#444;font-weight:400;">(rules for recruiter replies)</span></label>
+        <textarea id="p-hardlines" rows="3" placeholder="e.g. W2 only, no C2C. Min $120k. Remote only."></textarea>
+      </div>
+
+      <button class="ctrl start" style="margin-top:8px;" onclick="saveProfile()">💾 Save Profile</button>
+    </div>
+
+    <div class="section">
+      <h3>Pending Approvals</h3>
+      <div id="approvals"><span style="font-size:10px;color:#333;">No pending drafts.</span></div>
+    </div>
+
+    <div class="section">
+      <h3>Controls</h3>
+      <button class="ctrl start"   onclick="startAgent()">▶&nbsp; Start Agent</button>
+      <button class="ctrl stop"    onclick="stopAgent()">■&nbsp; Stop Agent</button>
+      <button class="ctrl devtool" onclick="devtools('dice')">DevTools: Dice</button>
+      <button class="ctrl devtool" onclick="devtools('gmail')">DevTools: Gmail</button>
+    </div>
+
+    <div id="log">
+      <div class="le info">Ready. Sign in to your accounts, then press Start.</div>
+    </div>
+
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    // ── Layout: position label bars dynamically so they sit above each BrowserView ──
+    ipcRenderer.on('layout-changed', (e, L) => {
+      const { zoomedId, winW, winH, gridW, gridH, TOOLBAR_H, LABEL_H, SIDE_W, BORDER } = L;
+      const hw = Math.floor(gridW / 2);
+      const hh = Math.floor(gridH / 2);
+
+      if (zoomedId) {
+        // Single label spanning full grid width
+        ['dice','indeed','gmail','chatgpt'].forEach(id => {
+          const el = document.getElementById('lbl-' + id);
+          if (id === zoomedId) {
+            Object.assign(el.style, { display:'flex', left:'0px', top: TOOLBAR_H+'px', width: gridW+'px', height: LABEL_H+'px' });
+          } else {
+            el.style.display = 'none';
+          }
+        });
+        hide('vdivider'); hide('hdivider');
+      } else {
+        // 2×2 labels
+        setLabel('lbl-dice',    0,        TOOLBAR_H,        hw,           LABEL_H);
+        setLabel('lbl-indeed',  hw+BORDER,TOOLBAR_H,        gridW-hw,     LABEL_H);
+        setLabel('lbl-gmail',   0,        TOOLBAR_H+hh,     hw,           LABEL_H);
+        setLabel('lbl-chatgpt', hw+BORDER,TOOLBAR_H+hh,     gridW-hw,     LABEL_H);
+
+        // Vertical divider between columns
+        const vd = document.getElementById('vdivider');
+        Object.assign(vd.style, { display:'block', left: hw+'px', top: TOOLBAR_H+'px', width: BORDER+'px', height: gridH+'px' });
+
+        // Horizontal divider between rows
+        const hd = document.getElementById('hdivider');
+        Object.assign(hd.style, { display:'block', left:'0px', top: (TOOLBAR_H+hh)+'px', width: gridW+'px', height: BORDER+'px' });
+      }
+    });
+
+    function setLabel(id, x, y, w, h) {
+      const el = document.getElementById(id);
+      Object.assign(el.style, { display:'flex', left:x+'px', top:y+'px', width:w+'px', height:h+'px' });
+    }
+    function hide(id) { document.getElementById(id).style.display = 'none'; }
+
+    // ── Actions ───────────────────────────────────────────────────────────────
+    function zoom(id)     { ipcRenderer.send('zoom-quadrant', id); }
+    function login(id)    { ipcRenderer.send('open-login', id); addLog('Opening '+id+' login...','info'); }
+    function devtools(id) { ipcRenderer.send('open-devtools', id); }
+    function goHome(id)   { ipcRenderer.send('nav-home', id); }
+    function goBack(id)   { ipcRenderer.send('nav-back', id); }
+    function reload(id)   { ipcRenderer.send('nav-reload', id); }
+
+    async function importCookies(id) {
+      addLog(`[${id}] Button clicked — contacting main process...`, 'info');
+      let res;
+      try {
+        res = await ipcRenderer.invoke('list-chrome-profiles');
+      } catch (e) {
+        addLog(`[${id}] IPC error: ${e.message}`, 'error');
+        return;
+      }
+      addLog(`[${id}] Got response: ok=${res.ok}, profiles=${res.profiles?.length ?? 0}`, 'info');
+      if (!res.ok) { addLog(`Error: ${res.error}`, 'error'); return; }
+      if (!res.profiles.length) { addLog('No Chrome profiles found.', 'error'); return; }
+      showProfilePicker(id, res.profiles);
+    }
+
+    function showProfilePicker(id, profiles) {
+      // Render inside the side panel — BrowserViews cover full-screen overlays
+      // but cannot cover the side panel area on the right.
+      document.getElementById('profile-picker')?.remove();
+
+      const picker = document.createElement('div');
+      picker.id = 'profile-picker';
+      picker.style.cssText = `
+        padding:12px 15px;
+        border-bottom:1px solid #1f1f1f;
+        background:#161616;
+        flex-shrink:0;
+      `;
+
+      const title = document.createElement('div');
+      title.style.cssText = 'font-size:10px;font-weight:700;color:#aaa;margin-bottom:2px;';
+      title.textContent = `Pick Chrome profile for ${id}:`;
+
+      const sub = document.createElement('div');
+      sub.style.cssText = 'font-size:9px;color:#444;margin-bottom:10px;';
+      sub.textContent = 'Make sure Chrome is fully closed first.';
+
+      picker.appendChild(title);
+      picker.appendChild(sub);
+
+      profiles.forEach(p => {
+        const row = document.createElement('div');
+        row.style.cssText = `
+          padding:7px 9px; border-radius:4px; cursor:pointer;
+          border:1px solid #252525; margin-bottom:5px; background:#181818;
+        `;
+        row.onmouseenter = () => row.style.borderColor = '#4fc3f7';
+        row.onmouseleave = () => row.style.borderColor = '#252525';
+        row.innerHTML = `
+          <div style="font-size:11px;font-weight:600;color:#ccc;">${esc(p.name)}</div>
+          <div style="font-size:10px;color:#555;">${esc(p.email || 'No Google account signed in')}</div>
+        `;
+        row.onclick = () => { picker.remove(); doImport(id, p.profileDir); };
+        picker.appendChild(row);
+      });
+
+      const cancel = document.createElement('button');
+      cancel.textContent = 'Cancel';
+      cancel.style.cssText = `
+        width:100%;margin-top:4px;padding:6px;border-radius:4px;border:none;
+        background:#222;color:#666;cursor:pointer;font-size:11px;
+      `;
+      cancel.onclick = () => picker.remove();
+      picker.appendChild(cancel);
+
+      // Insert at top of side panel, below the stats section
+      const panel = document.getElementById('side-panel');
+      panel.insertBefore(picker, panel.firstChild);
+      panel.scrollTop = 0;
+    }
+
+    async function doImport(id, profileDir) {
+      const btn = document.getElementById('abtn-' + id);
+      if (btn) { btn.textContent = '⏳ Importing...'; btn.disabled = true; }
+      addLog(`Importing ${id} cookies from Chrome profile "${profileDir}"...`, 'info');
+      const result = await ipcRenderer.invoke('import-chrome-cookies', { id, profileDir });
+      if (btn) { btn.disabled = false; }
+      if (!result.ok) {
+        addLog('Import failed: ' + result.error, 'error');
+        if (btn) btn.textContent = '⬇ Import Chrome';
+      }
+    }
+
+    function startAgent() {
+      ipcRenderer.send('agent-start');
+      document.getElementById('status-badge').textContent = 'Running';
+      document.getElementById('status-badge').classList.remove('idle');
+      addLog('Agent started.', 'good');
+    }
+    function stopAgent() {
+      ipcRenderer.send('agent-stop');
+      document.getElementById('status-badge').textContent = 'Idle';
+      document.getElementById('status-badge').classList.add('idle');
+      addLog('Agent stopped.', 'warn');
+    }
+
+    // ── Login status ──────────────────────────────────────────────────────────
+    ipcRenderer.on('login-status', (e, { id, loggedIn }) => {
+      const dot = document.getElementById('ac-' + id);
+      const btn = document.getElementById('abtn-' + id);
+      if (dot) dot.classList.toggle('on', loggedIn);
+      if (btn) { btn.textContent = loggedIn ? '✓ Connected' : 'Sign In'; btn.classList.toggle('ok', loggedIn); }
+    });
+
+    // ── Stats ─────────────────────────────────────────────────────────────────
+    ipcRenderer.on('stats-updated', (e, s) => {
+      if (s.scanned !== undefined) document.getElementById('s-scanned').textContent = s.scanned;
+      if (s.applied  !== undefined) document.getElementById('s-applied').textContent  = s.applied;
+      if (s.skipped  !== undefined) document.getElementById('s-skipped').textContent  = s.skipped;
+      if (s.pending  !== undefined) document.getElementById('s-pending').textContent  = s.pending;
+    });
+
+    // ── Approvals ─────────────────────────────────────────────────────────────
+    ipcRenderer.on('approval-ready', (e, { id, recruiter, subject }) => {
+      const list = document.getElementById('approvals');
+      list.querySelector('span') && list.querySelector('span').remove();
+      const card = document.createElement('div');
+      card.className = 'approval'; card.id = 'ap-'+id;
+      card.innerHTML = `<div class="rec">${esc(recruiter)}</div><div class="subj">${esc(subject)}</div>
+        <div class="btn-row">
+          <button class="btn-send"   onclick="approve('${id}','send')">Send</button>
+          <button class="btn-edit"   onclick="approve('${id}','edit')">Edit</button>
+          <button class="btn-reject" onclick="approve('${id}','reject')">Reject</button>
+        </div>`;
+      list.prepend(card);
+    });
+
+    function approve(id, action) {
+      ipcRenderer.send('approval-action', { id, action });
+      if (action !== 'edit') document.getElementById('ap-'+id)?.remove();
+    }
+
+    // ── Log ───────────────────────────────────────────────────────────────────
+    ipcRenderer.on('log', (e, { msg, type }) => addLog(msg, type));
+
+    function addLog(msg, type='info') {
+      const feed = document.getElementById('log');
+      const d = document.createElement('div');
+      d.className = 'le ' + type;
+      const t = new Date().toLocaleTimeString('en-US',{hour12:false});
+      d.textContent = `[${t}] ${msg}`;
+      feed.appendChild(d);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    // ── Profile save / load ───────────────────────────────────────────────────
+    function saveProfile() {
+      const profile = {
+        name:      document.getElementById('p-name').value.trim(),
+        phone:     document.getElementById('p-phone').value.trim(),
+        email:     document.getElementById('p-email').value.trim(),
+        location:  document.getElementById('p-location').value.trim(),
+        years:     document.getElementById('p-years').value.trim(),
+        salary:    document.getElementById('p-salary').value.trim(),
+        workAuth:  document.getElementById('p-auth').value,
+        techStack: document.getElementById('p-stack').value.trim(),
+        resume:    document.getElementById('p-resume').value.trim(),
+        hardLines: document.getElementById('p-hardlines').value.trim(),
+      };
+      ipcRenderer.invoke('save-profile', profile).then(ok => {
+        const btn = document.querySelector('#profile-section .ctrl.start');
+        if (ok) {
+          btn.textContent = '✓ Profile Saved!';
+          btn.style.background = '#1b4d2b';
+          addLog('Profile saved to user_profile.json.', 'good');
+          setTimeout(() => { btn.textContent = '💾 Save Profile'; btn.style.background = ''; }, 2500);
+        } else {
+          btn.textContent = '✗ Save Failed';
+          btn.style.background = '#3a1515';
+          addLog('Profile save failed — check terminal.', 'error');
+          setTimeout(() => { btn.textContent = '💾 Save Profile'; btn.style.background = ''; }, 2500);
+        }
+      });
+    }
+
+    function loadProfile() {
+      ipcRenderer.invoke('load-profile').then(profile => {
+        if (!profile) return;
+        document.getElementById('p-name').value     = profile.name      || '';
+        document.getElementById('p-phone').value    = profile.phone     || '';
+        document.getElementById('p-email').value    = profile.email     || '';
+        document.getElementById('p-location').value = profile.location  || '';
+        document.getElementById('p-years').value    = profile.years     || '';
+        document.getElementById('p-salary').value   = profile.salary    || '';
+        document.getElementById('p-auth').value     = profile.workAuth  || 'USC';
+        document.getElementById('p-stack').value    = profile.techStack || '';
+        document.getElementById('p-resume').value   = profile.resume    || '';
+        document.getElementById('p-hardlines').value= profile.hardLines || '';
+      });
+    }
+
+    // Load profile on startup
+    loadProfile();
+
+    // ── Resume extraction ─────────────────────────────────────────────────────
+
+    // Wait a tick after paste so textarea value is populated
+    function scheduleExtract() {
+      setTimeout(extractFromResume, 100);
+    }
+
+    function extractFromResume() {
+      const text = document.getElementById('p-resume').value;
+      if (!text.trim()) return;
+
+      const filled = {};
+
+      // Email
+      const email = text.match(/[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/);
+      if (email) filled.email = email[0];
+
+      // Phone
+      const phone = text.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
+      if (phone) filled.phone = phone[0].trim();
+
+      // Name — first non-empty line that looks like a name (≤4 words, no @/digits)
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      const nameLine = lines.find(l => l.split(' ').length <= 4 && l.length < 50 && !/[@\d|\/\\]/.test(l));
+      if (nameLine) filled.name = nameLine;
+
+      // Location — must be a real US state abbreviation after the comma
+      const US_STATES = 'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC';
+      const locRe = new RegExp(`[A-Z][a-zA-Z\\s]{2,},\\s*(${US_STATES})(\\s+\\d{5})?`);
+      const loc = text.match(locRe);
+      if (loc) filled.location = loc[0].trim();
+
+      // Years of experience
+      const yrs = text.match(/(\d+)\+?\s*years?\s*(of\s*)?(exp|experience)/i);
+      if (yrs) filled.years = yrs[1];
+
+      // Work authorization
+      if      (/\bU\.?S\.?\s*Citizen/i.test(text))   filled.workAuth = 'USC';
+      else if (/\bgreen\s*card\b/i.test(text))         filled.workAuth = 'GC';
+      else if (/\bH[-\s]?1[-\s]?B\b/i.test(text))     filled.workAuth = 'H1B';
+      else if (/\b(OPT|EAD)\b/i.test(text))           filled.workAuth = 'OPT';
+      else if (/\bTN\s*Visa\b/i.test(text))            filled.workAuth = 'TN';
+
+      // Tech stack — scan for known keywords
+      const TECH = ['React','Angular','Vue','Next.js','Nuxt','Svelte','Node','Node.js',
+        'Express','NestJS','Python','Django','Flask','FastAPI','Java','Spring','Kotlin',
+        'JavaScript','TypeScript','C#','.NET','PHP','Ruby','Rails','Go','Rust','Swift',
+        'AWS','Azure','GCP','Docker','Kubernetes','Terraform','CI/CD','Jenkins','GitHub Actions',
+        'MongoDB','PostgreSQL','MySQL','Redis','DynamoDB','Elasticsearch','GraphQL','REST',
+        'Microservices','Kafka','RabbitMQ','Git','Linux'];
+      const found = TECH.filter(t => new RegExp('\\b' + t.replace('.','\\.')+'\\b','i').test(text));
+      if (found.length) filled.techStack = found.join(', ');
+
+      // Apply extracted values and highlight what's still missing
+      const FIELD_MAP = {
+        name:'p-name', phone:'p-phone', email:'p-email', location:'p-location',
+        years:'p-years', workAuth:'p-auth', techStack:'p-stack'
+      };
+
+      let missingFields = [];
+
+      Object.entries(FIELD_MAP).forEach(([key, elId]) => {
+        const el = document.getElementById(elId);
+        if (filled[key]) {
+          el.value = filled[key];
+          el.style.borderColor = '#4caf50'; // green = auto-filled
+          setTimeout(() => el.style.borderColor = '', 3000);
+        } else if (!el.value) {
+          el.style.borderColor = '#ffb74d'; // amber = needs input
+          missingFields.push(el.closest('.field-row')?.querySelector('label')?.textContent || key);
+        }
+      });
+
+      const count = Object.keys(filled).length;
+      addLog(`Resume parsed — ${count} field(s) filled.${missingFields.length ? ' Please fill: ' + missingFields.join(', ') : ' All done!'}`, count > 0 ? 'good' : 'warn');
+    }
+
+    // ── ChatGPT resume parser ─────────────────────────────────────────────────
+    async function parseWithChatGPT() {
+      const resume = document.getElementById('p-resume').value.trim();
+      if (!resume) { addLog('Paste your resume text first.', 'warn'); return; }
+
+      addLog('Sending resume to ChatGPT for extraction...', 'info');
+
+      const prompt = `Extract the following fields from this resume and respond ONLY with a valid JSON object, no explanation:\n{"name":"","email":"","phone":"","location":"","years":"","workAuth":"USC|GC|H1B|OPT|TN","salary":"","techStack":"comma separated list","hardLines":""}\n\nRESUME:\n${resume.substring(0, 3000)}`;
+
+      try {
+        // Type the prompt into ChatGPT
+        const typed = await ipcRenderer.invoke('exec-in-view', {
+          id: 'chatgpt',
+          script: `
+            (async () => {
+              const box = document.querySelector('#prompt-textarea, textarea[placeholder], [contenteditable="true"]');
+              if (!box) return 'no-input';
+              box.focus();
+              document.execCommand('insertText', false, ${JSON.stringify(prompt)});
+              box.dispatchEvent(new Event('input', {bubbles:true}));
+              await new Promise(r => setTimeout(r, 800));
+              const btn = document.querySelector('[data-testid="send-button"], button[aria-label*="Send"]');
+              if (btn) btn.click();
+              return 'sent';
+            })()
+          `
+        });
+
+        if (typed !== 'sent') { addLog('Could not find ChatGPT input — make sure ChatGPT is loaded.', 'error'); return; }
+
+        addLog('Prompt sent — waiting for ChatGPT response...', 'info');
+
+        // Poll for response (up to 30s)
+        let response = null;
+        for (let i = 0; i < 30; i++) {
+          await new Promise(r => setTimeout(r, 1000));
+          response = await ipcRenderer.invoke('exec-in-view', {
+            id: 'chatgpt',
+            script: `
+              (() => {
+                const msgs = document.querySelectorAll('[data-message-author-role="assistant"]');
+                const last = msgs[msgs.length - 1];
+                if (!last) return null;
+                const streaming = document.querySelector('[data-testid="stop-button"]');
+                if (streaming) return null; // still typing
+                return last.innerText;
+              })()
+            `
+          });
+          if (response) break;
+        }
+
+        if (!response) { addLog('ChatGPT did not respond in time. Try again.', 'error'); return; }
+
+        // Extract JSON from response
+        const jsonMatch = response.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) { addLog('ChatGPT response did not contain JSON. Try again.', 'error'); return; }
+
+        const data = JSON.parse(jsonMatch[0]);
+        const FIELD_MAP = {
+          name:'p-name', email:'p-email', phone:'p-phone', location:'p-location',
+          years:'p-years', salary:'p-salary', workAuth:'p-auth', techStack:'p-stack', hardLines:'p-hardlines'
+        };
+
+        let filled = 0;
+        Object.entries(FIELD_MAP).forEach(([key, elId]) => {
+          if (data[key] && data[key].toString().trim()) {
+            const el = document.getElementById(elId);
+            if (!el.value) { // only fill empty fields
+              el.value = data[key];
+              el.style.borderColor = '#4fc3f7';
+              setTimeout(() => el.style.borderColor = '', 3000);
+              filled++;
+            }
+          }
+        });
+
+        addLog(`ChatGPT filled ${filled} additional field(s). Review and save.`, 'good');
+
+      } catch(e) {
+        addLog('ChatGPT parse error: ' + e.message, 'error');
+      }
+    }
+  </script>
+</body>
+</html>
